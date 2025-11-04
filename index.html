@@ -1,0 +1,286 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <link rel="icon" type="image/png" href="logo.png">
+  <title>IndiGo Dynamic Pricing Dashboard (100 Flights Data)</title>
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <style>
+    body {
+      font-family: "Segoe UI", sans-serif;
+      background: url('https://media0.giphy.com/media/v1.Y2lkPTc5MGI3NjExc2p2NnptOXc3bGRrcGlpeTRvczl6eHh4YTNjNm93ZjJ4dXFiaWxybiZlcD12MV9pbnRlcm5hbF9naWZfYnlfaWQmY3Q9Zw/l1Kuh9tOmIQTt2L1C/giphy.gif') no-repeat center center fixed;
+      background-size: cover;
+
+      
+      margin: 0;
+      padding: 20px;
+      color: white;
+    }
+
+    .dashboard {
+      background-color: rgb(81, 108, 191, 0.55);
+      border-radius: 20px;
+      padding: 25px;
+      max-width: 1200px;
+      margin: auto;
+      box-shadow: 0 8px 20px rgba(0, 0, 0, 0.3);
+
+    }
+
+    h2 {
+      text-align: center;
+      margin-bottom: 5px;
+    }
+
+    .total-revenue {
+      text-align: center;
+      font-size: 1.3em;
+      margin-bottom: 15px;
+    }
+
+    .pricing-info {
+      text-align: center;
+      font-size: 0.95em;
+      color: #d1d1ff;
+      margin-bottom: 20px;
+    }
+
+    .fare-slider {
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      gap: 10px;
+      margin-bottom: 15px;
+    }
+
+    input[type="range"] {
+      width: 200px;
+    }
+
+    .fare-buttons {
+      text-align: center;
+      margin-bottom: 20px;
+    }
+
+    button {
+      background-color: #284aa1;
+      color: white;
+      border: none;
+      border-radius: 10px;
+      padding: 8px 15px;
+      margin: 0 5px;
+      cursor: pointer;
+      transition: background 0.3s;
+    }
+
+    button:hover {
+      background-color: #1b3380;
+    }
+
+    .routes {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      gap: 12px;
+      margin-bottom: 15px;
+    }
+
+    .route-card {
+      background-color: rgba(255, 255, 255, 0.3);
+      border-radius: 15px;
+      padding: 10px 14px;
+      width: 150px;
+      text-align: center;
+      box-shadow: 0 4px 10px rgba(0, 0, 0, 0.2);
+    }
+
+    .chart-section {
+      display: flex;
+      justify-content: center;
+      gap: 40px;
+      margin-top: 10px;
+      margin-bottom: 10px;
+    }
+
+    .chart-card {
+      width: 240px;
+      height: 300px;
+      background-color: rgba(255, 255, 255, 0.25);
+      border-radius: 20px;
+      padding: 10px;
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      align-items: center;
+    }
+
+    canvas {
+      max-width: 200px !important;
+      max-height: 200px !important;
+    }
+
+    .chart-title {
+      margin-top: 5px;
+      text-align: center;
+      font-size: 0.9em;
+      color: #f1f1ff;
+    }
+  </style>
+</head>
+<body>
+  <div class="dashboard">
+    <h2>IndiGo Dynamic Pricing Dashboard</h2>
+    <div class="total-revenue" id="totalRevenue">Total Revenue: ₹0</div>
+    <div class="pricing-info">Hybrid Pricing Model – Time • Demand • Competitor • DGCA Compliance</div>
+
+    <div class="fare-slider">
+      <label for="mult">Fare Multiplier:</label>
+      <input id="mult" type="range" min="0.6" max="2.5" step="0.05" value="1">
+      <span id="multVal">1.00x</span>
+    </div>
+
+    <div class="fare-buttons">
+      <button onclick="setMultiplier(0.8)">Off-Peak 0.8x</button>
+      <button onclick="setMultiplier(1)">Normal 1x</button>
+      <button onclick="setMultiplier(2)">Festival 2x</button>
+    </div>
+
+    <div class="routes" id="routesContainer"></div>
+
+    <div class="chart-section">
+      <div class="chart-card">
+        <canvas id="revenuePie"></canvas>
+        <div class="chart-title">Route-wise Revenue Distribution</div>
+      </div>
+
+      <div class="chart-card">
+        <canvas id="statusPie"></canvas>
+        <div class="chart-title">Flight Status Overview</div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const baseRoutes = [
+      { name: "DEL–BOM", avg: 5600, min: 4100, max: 7500, flights: 10, baseRevenue: 56000 },
+      { name: "BLR–DEL", avg: 5200, min: 4200, max: 7100, flights: 8, baseRevenue: 41600 },
+      { name: "HYD–PNQ", avg: 5500, min: 4400, max: 7476, flights: 7, baseRevenue: 38500 },
+      { name: "BOM–GOX", avg: 5300, min: 4174, max: 6882, flights: 6, baseRevenue: 31800 },
+      { name: "DEL–CCU", avg: 4900, min: 4100, max: 6810, flights: 12, baseRevenue: 58800 },
+      { name: "DEL–MAA", avg: 5600, min: 4773, max: 7353, flights: 9, baseRevenue: 50400 },
+      { name: "BLR–HYD", avg: 5300, min: 4195, max: 7258, flights: 10, baseRevenue: 53000 },
+      { name: "BLR–COK", avg: 5600, min: 4776, max: 7412, flights: 8, baseRevenue: 44800 },
+      { name: "DEL–LKO", avg: 6000, min: 4094, max: 7520, flights: 7, baseRevenue: 42000 },
+      { name: "MAA–CCU", avg: 5800, min: 4016, max: 7254, flights: 6, baseRevenue: 34800 }
+    ];
+
+    const statusLabels = ["On time", "Delayed", "Departed", "Arrived", "Scheduled"];
+    const statusCounts = [20, 25, 15, 20, 20];
+
+    const MIN_FARE = 1499, MAX_FARE = 20000;
+    let routes = JSON.parse(JSON.stringify(baseRoutes));
+    let pieChart, statusChart;
+
+    const routesContainer = document.getElementById('routesContainer');
+    const totalRevenueEl = document.getElementById('totalRevenue');
+    const multInput = document.getElementById('mult');
+    const multVal = document.getElementById('multVal');
+
+    function formatINR(n) { return '₹' + n.toLocaleString('en-IN'); }
+
+    function renderRoutes() {
+      routesContainer.innerHTML = '';
+      routes.forEach(r => {
+        routesContainer.innerHTML += `
+          <div class="route-card">
+            <h4>${r.name}</h4>
+            Flights: ${r.flights}<br>
+            Avg: <b>${formatINR(Math.round(r.avg))}</b><br>
+            Min: <b>${formatINR(Math.round(r.min))}</b><br>
+            Max: <b>${formatINR(Math.round(r.max))}</b>
+          </div>`;
+      });
+    }
+
+    function computeTotals() {
+      let total = 0;
+      routes.forEach(r => total += r.revenue);
+      totalRevenueEl.textContent = `Total Revenue: ${formatINR(Math.round(total))}`;
+    }
+
+    function updateCharts() {
+      const labels = routes.map(r => r.name);
+      const data = routes.map(r => Math.round(r.revenue));
+
+      if (pieChart) pieChart.destroy();
+      if (statusChart) statusChart.destroy();
+
+      pieChart = new Chart(document.getElementById('revenuePie'), {
+        type: 'doughnut',
+        data: {
+          labels,
+          datasets: [{
+            data,
+            backgroundColor: ['#3b82f6', '#06b6d4', '#10b981', '#f59e0b', '#ef4444', '#8b5cf6', '#14b8a6', '#9333ea', '#f97316', '#2563eb'],
+            borderWidth: 0
+          }]
+        },
+        options: {
+          plugins: { legend: { position: 'bottom', labels: { color: 'white', boxWidth: 12 } } },
+          cutout: '65%'
+        }
+      });
+
+      statusChart = new Chart(document.getElementById('statusPie'), {
+        type: 'doughnut',
+        data: {
+          labels: statusLabels,
+          datasets: [{
+            data: statusCounts,
+            backgroundColor: ['#10b981', '#f59e0b', '#3b82f6', '#8b5cf6', '#ef4444'],
+            borderWidth: 0
+          }]
+        },
+        options: {
+          plugins: { legend: { position: 'bottom', labels: { color: 'white', boxWidth: 12 } } },
+          cutout: '65%'
+        }
+      });
+    }
+
+    function clamp(v, a, b) { return Math.min(Math.max(v, a), b); }
+
+    function applyMultiplier(mult) {
+      routes = baseRoutes.map(r => {
+        const newAvg = clamp(r.avg * mult, MIN_FARE, MAX_FARE);
+        const newMin = clamp(r.min * mult, MIN_FARE, MAX_FARE);
+        const newMax = clamp(r.max * mult, MIN_FARE, MAX_FARE);
+        const scale = newAvg / r.avg;
+        const randomFactor = 0.95 + Math.random() * 0.1;
+        const newRevenue = r.baseRevenue * scale * randomFactor;
+        return Object.assign({}, r, { avg: newAvg, min: newMin, max: newMax, revenue: newRevenue });
+      });
+      renderRoutes(); computeTotals(); updateCharts();
+    }
+
+    multInput.addEventListener('input', e => {
+      const v = Number(e.target.value);
+      multVal.textContent = v.toFixed(2) + 'x';
+      applyMultiplier(v);
+    });
+
+    function setMultiplier(v) {
+      multInput.value = v;
+      multVal.textContent = v.toFixed(2) + 'x';
+      applyMultiplier(v);
+    }
+
+    window.onload = () => {
+      routes = baseRoutes.map(r => Object.assign({}, r, { revenue: r.baseRevenue }));
+      renderRoutes(); computeTotals(); updateCharts();
+    };
+  </script>
+</body>
+</html>
